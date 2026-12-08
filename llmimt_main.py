@@ -150,6 +150,19 @@ def is_ticker_valid(ticker: str) -> bool:
     except Exception:
         return False
 
+# Pick the trading session a default (no --date) run should process.
+# GitHub delays scheduled runs by hours, sometimes past midnight ET; using the
+# calendar date then targets a session that hasn't opened yet (exit 61) and the
+# previous session is silently skipped. So use the latest session already open.
+def resolve_default_run_date(now: datetime.datetime) -> str:
+    nyse = mcal.get_calendar('NYSE')
+    start = (now - datetime.timedelta(days=10)).strftime("%Y-%m-%d")
+    schedule = nyse.schedule(start_date=start, end_date=now.strftime("%Y-%m-%d"))
+    opened = schedule[schedule["market_open"] <= now]
+    if opened.empty:
+        return now.strftime("%Y-%m-%d")
+    return opened.index[-1].strftime("%Y-%m-%d")
+
 # Fetch open price for today (or a specific date)
 def get_open_price(ticker: str, run_date_str: str) -> float:
     if ticker == "CASH":
@@ -496,9 +509,13 @@ def main():
         run_date_str = args.date
         logging.info(f"Target run date specified: {run_date_str}")
     else:
-        # Get today's date in New York
-        run_date_str = datetime.datetime.now(NY_TZ).strftime("%Y-%m-%d")
-        logging.info(f"Defaulting to current New York date: {run_date_str}")
+        now_ny = datetime.datetime.now(NY_TZ)
+        try:
+            run_date_str = resolve_default_run_date(now_ny)
+        except Exception as e:
+            logging.warning(f"Could not resolve latest session ({e}). Falling back to today's date.")
+            run_date_str = now_ny.strftime("%Y-%m-%d")
+        logging.info(f"Defaulting to latest opened NYSE session: {run_date_str} (now {now_ny:%Y-%m-%d %H:%M} ET)")
         
     # 2. Calendar Check
     logging.info("Checking NYSE market schedule...")

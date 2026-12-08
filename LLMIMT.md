@@ -94,6 +94,7 @@ Each major provider runs a **large** and a **small** model (8 slots). Slot label
 ### 4.2. Automation (GitHub Actions)
 * **Workflow:** `.github/workflows/daily.yml`. API keys are repo **Secrets**; `MODEL_*` IDs are repo **Variables** (unset → code default).
 * **Trigger:** Weekdays at **15:17 UTC** (11:17 EDT / 10:17 EST) plus backup runs at **17:43** and **19:29 UTC**; `workflow_dispatch` allows manual runs. Off-the-hour minutes avoid GitHub dropping runs at peak load.
+* **Run Date:** Without `--date`, the script targets the latest NYSE session that has already opened. GitHub often delays scheduled runs by hours (sometimes past midnight ET), so a late run still processes the session it was meant for rather than failing on one that hasn't opened.
 * **Retry Loop:** If open prices aren't published yet, the script exits `61` and the backup run retries later.
 * **Idempotency:** Before running full execution, the script checks `last_run.json`. If `last_run_date == today_str` and `status == "SUCCESS"`, the script terminates immediately with log message `[INFO] Execution already completed for today. Exiting.`.
 * **Persistence:** The job commits `llmimt_history.csv` and `last_run.json` back to the repo and uploads `llmimt.log` as a run artifact.

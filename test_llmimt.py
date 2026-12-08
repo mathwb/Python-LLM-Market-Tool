@@ -13,12 +13,33 @@ from llmimt_main import (
     is_ticker_valid,
     load_portfolio_state,
     query_model,
-    APIAuthenticationError
+    APIAuthenticationError,
+    resolve_default_run_date,
+    NY_TZ
 )
 import tempfile
 import litellm
 
 class TestLLMIMT(unittest.TestCase):
+
+    def test_run_date_before_open_uses_previous_session(self):
+        """A delayed run firing after midnight ET (before the open) targets the prior session."""
+        import datetime
+        # Tuesday 2026-12-08 00:47 ET -> Monday 2026-12-07
+        now = datetime.datetime(2026, 12, 8, 0, 47, tzinfo=NY_TZ)
+        self.assertEqual(resolve_default_run_date(now), "2026-12-07")
+        # Monday 2026-12-07 08:00 ET -> Friday 2026-12-04
+        now = datetime.datetime(2026, 12, 7, 8, 0, tzinfo=NY_TZ)
+        self.assertEqual(resolve_default_run_date(now), "2026-12-04")
+
+    def test_run_date_after_open_and_on_holiday(self):
+        """After the open we use today; on a holiday we use the last session."""
+        import datetime
+        now = datetime.datetime(2026, 12, 8, 11, 17, tzinfo=NY_TZ)
+        self.assertEqual(resolve_default_run_date(now), "2026-12-08")
+        # Thanksgiving 2026-11-26 -> Wednesday 2026-11-25
+        now = datetime.datetime(2026, 11, 26, 12, 0, tzinfo=NY_TZ)
+        self.assertEqual(resolve_default_run_date(now), "2026-11-25")
 
     def test_pydantic_validation_success(self):
         """Test that a valid portfolio allocation passes Pydantic validation."""
